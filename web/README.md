@@ -17,7 +17,28 @@ Pendiente (ESP32) -> BLE -> app Orve del celular (transcribe con Groq) -> POST /
 - La columna de transcripción lee cada 12 s `Transcripts/<día> Pendant iPhone.md` y `Pendant.md` del repo del vault en GitHub (`gh api`), o sea lo que sube la app.
 - `python server.py --no-observer` lo apaga. El selector de arriba pasa al modo "Respaldo local" (micrófono, Bluetooth, agente local y demo); `?modo=local` o `?demo=1` abren directo ahí.
 
-Límite: el servidor de la VM escribe el log de cada pedido con buffer, así que hoy las tarjetas de tools aparecen todas juntas al final del pedido (o cada 8 KB), no una por una. `pendant_agent_server-flush.patch` (dos `f.flush()` en `Session.send`) lo hace en vivo. No está aplicado: el servidor es producción.
+Límite: el servidor de la VM escribe el log de cada pedido con buffer, así que hoy las tarjetas de tools aparecen todas juntas al final del pedido (o cada 8 KB), no una por una. `pendant_agent_server-flush.patch` (dos `f.flush()` en `Session.send`) lo hace en vivo. Ya está aplicado en la VM.
+
+### Qué necesita la compu que la corra
+
+Hoy anda en la compu de Jero porque tiene todo esto. En otra compu falta:
+
+- **ssh a la VM**: el alias `runtime` (Tailscale 100.116.80.55, usuario ubuntu) con la llave de Jero.
+- **gh logueado con acceso** al repo privado del vault (`Jeluva/yt-journal-vault`), de donde lee la transcripción.
+- Para el modo de respaldo (micrófono de la compu o pendiente por Bluetooth): una key de Groq y `claude` logueado.
+
+### Lo que hay que saber para la demo
+
+- **Latencia de la transcripción**: el celular junta 10 s de habla antes de transcribir (y sube "Al momento" si
+  está así en Ajustes, Guardado, Subir las notas). Hablando seguido son 20 a 30 s hasta que aparece. Los valores
+  están en `ios/Core/Chunker.swift` del repo de Orve (`targetChunkMs`, `minChunkForEarlyFlushMs`,
+  `flushAfterSilenceMs`).
+- **Lo que hace el agente sí sale en segundos**: el servidor escribe el log de cada pedido en vivo.
+- **El agente actúa solo con el botón**. Para que decir "Orve, ..." lo dispare sin botón hay que poner
+  `PENDANT_WAKE=1` en `~/.pendant-runtime/env` de la VM y reiniciar `systemctl --user restart pendant-agent`.
+  Ojo: con eso activo hace las cosas sin pedir OK.
+- **Datos privados en pantalla**: las respuestas usan el calendario, mails y notas reales de Jero. Para el
+  escenario conviene pedir cosas neutras (agendar algo, una tarea).
 
 ## Contrato BLE del pendiente (modo respaldo local) (para el firmware)
 
