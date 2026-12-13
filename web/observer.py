@@ -6,10 +6,13 @@ Abre `ssh runtime` con un vigilante de solo lectura que sigue ~/.pendant-runtime
   - claude/<ts>-boton-<modo>.log                   -> lo que recibe el agente y el stream-json (tools, subagentes, respuesta)
   - claude/<ts>-proactivo.log / -resumen.log       -> corridas automaticas con su texto final
   - el resto de runtime.log                        -> linea de sistema
-Ademas lee del repo del vault en GitHub las lineas nuevas del transcript del dia (las que sube la app del celular).
+Ademas lee de GitHub las lineas nuevas del transcript del dia (las que sube la app del celular). El repo sale de
+ORVE_TRANSCRIPT_REPO o de web/transcript_repo.txt (no se sube); sin repo, la columna de transcripcion queda vacia.
 No escribe nada en la VM ni en el repo.
 """
 import datetime as dt
+import os
+from pathlib import Path
 import json
 import re
 import subprocess
@@ -19,7 +22,12 @@ import uuid
 from collections import deque
 
 SSH_HOST = "runtime"
-REPO = "Jeluva/yt-journal-vault"
+def _repo():
+    f = Path(__file__).with_name("transcript_repo.txt")
+    return os.environ.get("ORVE_TRANSCRIPT_REPO") or (f.read_text(encoding="utf-8").strip() if f.exists() else "")
+
+
+REPO = _repo()
 TRANSCRIPTS = ["Pendant iPhone", "Pendant"]  # sufijos de Transcripts/<dia> <sufijo>.md
 POLL_TRANSCRIPT = 5
 
@@ -75,7 +83,8 @@ class Observer:
     # ------------------------------------------------------------ ssh
     def start(self):
         threading.Thread(target=self._ssh_loop, daemon=True).start()
-        threading.Thread(target=self._transcript_loop, daemon=True).start()
+        if REPO:
+            threading.Thread(target=self._transcript_loop, daemon=True).start()
 
     def _set_status(self, st):
         if st != self.status:
