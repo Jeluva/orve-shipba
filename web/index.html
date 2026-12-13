@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orve</title>
+<style>
+  :root {
+    --bg: #060A13; --surface: #0E1626; --line: #1A2540;
+    --text: #E8EEF8; --secondary: #B4BFD3; --muted: #8593AD;
+    --accent: #2563D9; --live: #8FC8FF; --danger: #FF6B6B;
+    --orb: #2F7BF0; --orb-light: #4FB1FA; --orb-highlight: #D9F5FF; --orb-deep: #1B38AE; --glow: #0E1E40;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 20px; line-height: 1.4; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  time, .num { font-variant-numeric: tabular-nums; }
+  button, select, input { font: inherit; }
+  :focus-visible { outline: 2px solid var(--orb-light); outline-offset: 2px; }
+
+  /* cabecera */
+  header { display: flex; align-items: center; gap: 20px; padding: 32px 48px 24px; }
+  .orb { width: 48px; height: 48px; border-radius: 50%; flex: none;
+    background: radial-gradient(circle at 38% 34%, var(--orb-highlight) 0%, var(--orb-light) 20%, var(--orb) 55%, var(--orb-deep) 100%);
+    box-shadow: 0 0 0 8px var(--glow); opacity: .45; transition: opacity .6s; }
+  body.listening .orb { opacity: 1; animation: breathe 3s ease-in-out infinite; }
+  body.working .orb { opacity: 1; animation: breathe 1.2s ease-in-out infinite; }
+  @keyframes breathe { 0%, 100% { transform: scale(.97); box-shadow: 0 0 0 8px var(--glow); } 50% { transform: scale(1); box-shadow: 0 0 0 14px var(--glow); } }
+  @media (prefers-reduced-motion: reduce) { .orb { animation: none !important; } }
+  .who { display: flex; flex-direction: column; gap: 4px; }
+  .who .name { font-size: 24px; font-weight: 600; letter-spacing: .2px; }
+  .who .name .demo-tag { display: none; font-size: 16px; font-weight: 400; color: var(--muted); margin-left: 8px; }
+  body.demo .who .name .demo-tag { display: inline; }
+  .state { font-size: 18px; color: var(--secondary); }
+  .state .dot { color: var(--muted); margin-right: 8px; }
+  body.listening .state .dot, body.working .state .dot { color: var(--live); }
+  .conn { font-size: 16px; color: var(--muted); }
+
+  .path { margin-left: auto; font-size: 16px; color: var(--muted); display: flex; gap: 12px; align-items: center; }
+  .path span.on { color: var(--live); }
+  .path .arrow { color: var(--muted); opacity: .5; }
+
+  .more { position: relative; }
+  .more > button { background: none; border: 1px solid var(--line); color: var(--secondary); border-radius: 999px;
+    padding: 8px 20px; cursor: pointer; font-size: 16px; min-height: 44px; }
+  .menu { display: none; position: absolute; right: 0; top: 52px; z-index: 5; width: 320px; padding: 16px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px; flex-direction: column; gap: 12px; }
+  .menu.open { display: flex; }
+  .menu label { font-size: 15px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  .menu label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--secondary); }
+  .menu select, .menu button { font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 999px; padding: 8px 16px; min-height: 44px; cursor: pointer; text-align: left; }
+  .menu button.on { border-color: var(--live); color: var(--live); }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+
+  .ask { display: flex; gap: 12px; padding: 0 48px 24px; }
+  .ask input { flex: 1; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+    padding: 12px 24px; outline: none; font-size: 18px; }
+  .ask button { background: var(--accent); color: var(--text); border: 0; border-radius: 999px; padding: 0 28px; min-height: 48px; cursor: pointer; font-weight: 600; }
+
+  /* columnas */
+  main { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 64px; padding: 8px 48px 32px; min-height: 0; }
+  section { display: flex; flex-direction: column; min-height: 0; }
+  section h2 { margin: 0 0 16px; font-size: 18px; font-weight: 500; color: var(--muted); }
+  .scroll { flex: 1; overflow-y: auto; padding-right: 12px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .empty { color: var(--muted); font-size: 18px; padding: 8px 0; }
+
+  .line { display: grid; grid-template-columns: 88px 1fr; gap: 16px; padding: 8px 0; font-size: 22px; }
+  .line time { font-size: 16px; color: var(--muted); padding-top: 4px; }
+  .line .src { font-size: 15px; color: var(--muted); margin-left: 12px; white-space: nowrap; }
+  .wakeword { color: var(--live); }
+
+  .req { padding: 20px 0; border-top: 1px solid var(--line); }
+  .req:first-child { border-top: 0; padding-top: 4px; }
+  .req-head { display: flex; gap: 16px; font-size: 16px; color: var(--muted); }
+  .req-head .st .dot { margin-right: 6px; }
+  .req.run .req-head .st { color: var(--live); }
+  .req.err .req-head .st { color: var(--danger); }
+  .req-q { font-size: 24px; margin-top: 4px; }
+  .acts { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .act { display: grid; grid-template-columns: 20px 1fr; font-size: 19px; color: var(--secondary); }
+  .act .dot { color: var(--muted); }
+  .act.run .dot { color: var(--live); }
+  .act.err .dot { color: var(--danger); }
+  .act .arg { color: var(--muted); font-size: 17px; margin-left: 8px; }
+  .act .res { grid-column: 2; color: var(--muted); font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub { margin-left: 20px; padding-left: 20px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+  .sub .ans { font-size: 17px; }
+  .ans { margin-top: 12px; font-size: 21px; color: var(--live); }
+  .ans.err { color: var(--danger); }
+  details.det { margin-top: 12px; }
+  details.det summary { font-size: 15px; color: var(--muted); cursor: pointer; list-style: none; }
+  details.det summary::-webkit-details-marker { display: none; }
+  details.det summary::before { content: "+ "; }
+  details.det[open] summary::before { content: "- "; }
+  .det-body { margin-top: 8px; font-size: 14px; color: var(--muted); font-family: Consolas, monospace; white-space: pre-wrap;
+    word-break: break-word; max-height: 240px; overflow-y: auto; background: var(--surface); border-radius: 14px; padding: 12px 16px; }
+
+  .req.auto, .sys { display: none; }
+  body.show-auto .req.auto, body.show-auto .sys { display: block; }
+  .req.auto { opacity: .6; }
+  .sys { font-size: 15px; color: var(--muted); padding: 4px 0; }
+  .sys time { margin-right: 12px; }
+
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--surface); color: var(--text);
+    border: 1px solid var(--line); border-radius: 14px; padding: 12px 20px; font-size: 16px; display: none; max-width: 80vw; }
+  .toast::before { content: "● "; color: var(--danger); }
+  body.obs .local-only { display: none !important; }
+  #lvl { display: none; }
+
+  @media (max-width: 1100px) {
+    header { padding: 20px 24px 16px; flex-wrap: wrap; }
+    .path { order: 3; margin-left: 0; width: 100%; }
+    .more { margin-left: auto; }
+    .ask { padding: 0 24px 16px; }
+    main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; gap: 24px; padding: 8px 24px 24px; }
+    .line { grid-template-columns: 72px 1fr; font-size: 19px; }
+    .req-q { font-size: 21px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="orb"></div>
+  <div class="who">
+    <div class="name">Orve<span class="demo-tag">demo</span></div>
+    <div class="state" id="status"><span class="dot">●</span>en pausa</div>
+    <div class="conn" id="obsState">Buscando tu Orve</div>
+  </div>
+  <div class="path" id="pipe">
+    <span data-k="pend">Pendiente</span><span class="arrow">→</span>
+    <span data-k="hub" id="hubNode">Celular</span><span class="arrow">→</span>
+    <span data-k="orve">Orve</span><span class="arrow">→</span>
+    <span data-k="acc">Acciones</span>
+  </div>
+  <div class="more">
+    <button id="moreBtn" aria-expanded="false" aria-controls="menu">Más</button>
+    <div class="menu" id="menu">
+      <label>Qué mostrar
+        <select id="modo"><option value="obs">Tu Orve en vivo</option><option value="local">Respaldo en esta compu</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="showAuto"> Mostrar lo que Orve hace solo</label>
+      <hr>
+      <button class="local-only" id="ble">Conectar pendiente</button>
+      <label class="local-only">Audio del pendiente
+        <select id="rate"><option value="8000">8 kHz</option><option value="16000">16 kHz</option></select>
+      </label>
+      <button class="local-only" id="mic">Micrófono de la compu</button>
+      <button class="local-only" id="sim">Simular pendiente</button>
+      <button class="local-only" id="demo">Demo guardada</button>
+      <button id="clear">Limpiar la pantalla</button>
+    </div>
+  </div>
+</header>
+<div class="ask local-only">
+  <input id="q" placeholder="Pedile algo a Orve" aria-label="Pedido para Orve">
+  <button id="askBtn">Preguntar</button>
+</div>
+<main>
+  <section>
+    <h2>Lo que escucha</h2>
+    <div class="scroll" id="tx"><div class="empty" id="txEmpty">Todavía no escuchó nada</div></div>
+  </section>
+  <section>
+    <h2>Lo que hace</h2>
+    <div class="scroll" id="ag"><div class="empty" id="agEmpty">Cuando le pidas algo, acá vas a ver lo que hace</div></div>
+  </section>
+</main>
+<i id="lvl"></i>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const CHUNK_MS = 4000;
+let demoMode = params.get("demo") === "1";
+let es = null;
+
+// ---------------------------------------------------------------- estado
+let listening = false, working = 0, lastHeard = 0;
+function refreshState() {
+  const heardRecently = Date.now() - lastHeard < 10 * 60 * 1000 && document.body.classList.contains("obs");
+  const on = listening || heardRecently;
+  document.body.classList.toggle("listening", on);
+  document.body.classList.toggle("working", working > 0);
+  const word = working > 0 ? "pensando" : on ? "escuchando" : "en pausa";
+  $("status").innerHTML = `<span class="dot">●</span>${word}`;
+}
+setInterval(refreshState, 30000);
+function toast(msg) { const t = $("toast"); t.textContent = String(msg).replace(/[.!]+$/, ""); t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 6000); }
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c])); }
+function stick(el) { const near = el.scrollHeight - el.scrollTop - el.clientHeight < 200; return () => { if (near) el.scrollTop = el.scrollHeight; }; }
+function hhmm(ts) { const d = ts ? new Date(ts * 1000) : new Date(); return d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }); }
+function noDot(s) { return String(s || "").trim().replace(/[.!]+$/, ""); }
+
+// ---------------------------------------------------------------- camino (una linea de texto)
+const PATH_KEY = { pend: "pend", ble: "pend", hub: "hub", "hub-tx": "hub", tx: "orve", "tx-ag": "orve", ag: "orve", "ag-tools": "acc", tools: "acc" };
+const pipeTimers = {};
+function light(keys, ms = 1800) {
+  for (const k0 of keys) {
+    const k = PATH_KEY[k0] || k0;
+    const el = document.querySelector(`#pipe [data-k="${k}"]`); if (!el) continue;
+    el.classList.add("on");
+    clearTimeout(pipeTimers[k]);
+    if (ms) pipeTimers[k] = setTimeout(() => el.classList.remove("on"), ms);
+  }
+}
+function unlight(keys) {
+  for (const k0 of keys) { const k = PATH_KEY[k0] || k0; clearTimeout(pipeTimers[k]); document.querySelector(`#pipe [data-k="${k}"]`)?.classList.remove("on"); }
+}
+function sourceKind(src) {
+  src = String(src || "laptop").toLowerCase();
+  if (/iphone|android|celular|phone|movil|app/.test(src)) return "celular";
+  if (/esp32|pendant|pendiente|colgante/.test(src)) return "pendiente";
+  if (/teclado/.test(src)) return "teclado";
+  return "laptop";
+}
+function hubBase() { return document.body.classList.contains("obs") ? "Celular" : "Compu"; }
+function lightSource(k) {
+  const hub = $("hubNode");
+  hub.textContent = k === "celular" ? "Celular" : hubBase();
+  if (k === "pendiente" || k === "celular") light(["pend", "hub", "tx"]);
+  else if (k === "laptop") light(["hub", "tx"]);
+}
+let toolsRunning = 0;
+
+// ---------------------------------------------------------------- lo que escucha
+const SRC_LABEL = { pendiente: "pendiente", celular: "celular", laptop: "compu", teclado: "escrito" };
+function addLine(ev) {
+  $("txEmpty")?.remove();
+  const tx = $("tx"), done = stick(tx);
+  const d = document.createElement("div");
+  d.className = "line";
+  let text = esc(ev.text);
+  if (ev.wake) text = text.replace(/^(\W*(?:hola\W+|ey\W+)?)(orve|orbe|orb|horve|horbe)/i, '$1<span class="wakeword">$2</span>');
+  const k = sourceKind(ev.source);
+  lightSource(k);
+  lastHeard = Date.now(); refreshState();
+  const hour = (ev.hour || "").slice(0, 5);
+  d.innerHTML = `<time>${esc(hour)}</time><span>${text}<span class="src">${SRC_LABEL[k] || k}</span></span>`;
+  tx.appendChild(d); done();
+}
+
+// ---------------------------------------------------------------- lo que hace
+const sessions = {}, cards = {};
+function detail(s) { return s.querySelector(":scope > details.det .det-body"); }
+function addDetail(s, label, text) {
+  const body = detail(s); if (!body || !text) return;
+  body.textContent += (body.textContent ? "\n\n" : "") + label + "\n" + text;
+  s.querySelector(":scope > details.det").style.display = "";
+}
+function startSession(ev) {
+  $("agEmpty")?.remove();
+  const ag = $("ag"), done = stick(ag);
+  const parent = ev.parent && sessions[ev.parent];
+  const s = document.createElement("div");
+  if (parent) {
+    s.className = "sub run";
+    s.innerHTML = `<div class="acts"></div>`;
+    s.querySelector(".acts").style.marginTop = "0";
+    // la sesion hija cuelga debajo de la accion que la lanzo
+    const acts = parent.querySelector(":scope > .acts") || parent;
+    acts.appendChild(s);
+  } else {
+    const auto = { proactivo: "Revisó solo lo que escuchó", resumen: "Resumió la última hora", pedidos: "Detectó pedidos en la charla" }[ev.origin];
+    s.className = "req run" + (auto ? " auto" : "");
+    const q = auto || noDot(ev.title);
+    s.innerHTML = `<div class="req-head"><time>${hhmm(ev.ts)}</time><span class="st"><span class="dot">●</span>pensando</span></div>` +
+      `<div class="req-q"></div><div class="acts"></div><details class="det" style="display:none"><summary>Ver detalle</summary><div class="det-body"></div></details>`;
+    s.querySelector(".req-q").textContent = q;
+    ag.appendChild(s);
+    const origin = ev.via ? ev.via + (ev.mode_vm ? ` (${ev.mode_vm})` : "") : ev.origin ? "origen: " + ev.origin : "";
+    if (origin) addDetail(s, "De dónde vino", origin);
+    if (ev.prompt) addDetail(s, "Lo que recibió Orve", ev.prompt);
+    if (ev.context) addDetail(s, "Instrucciones que se le agregan", ev.context);
+    light(["tx-ag"], 1500);
+  }
+  sessions[ev.session] = s;
+  working++; refreshState(); done();
+  light(["ag"], 0);
+}
+function endSession(ev) {
+  const s = sessions[ev.session]; if (!s) return;
+  s.classList.remove("run");
+  if (!ev.ok) s.classList.add("err");
+  const st = s.querySelector(":scope > .req-head .st");
+  if (st) st.innerHTML = `<span class="dot">●</span>${ev.ok ? "listo" : "error"}${ev.secs ? ` <span class="num">· ${ev.secs} s</span>` : ""}`;
+  if (ev.text) {
+    const a = document.createElement("div");
+    a.className = "ans" + (ev.ok ? "" : " err");
+    a.textContent = noDot(ev.text);
+    const det = s.querySelector(":scope > details.det");
+    det ? s.insertBefore(a, det) : s.appendChild(a);
+  }
+  working = Math.max(0, working - 1); refreshState(); stick($("ag"))();
+  if (!working) unlight(["ag"]);
+}
+
+function describeTool(name, input) {
+  input = input || {};
+  const cmd = input.command || "";
+  const n = String(name || "");
+  if (n === "Bash" && /google_calendar\.py/.test(cmd)) {
+    const title = (cmd.match(/create\s+"([^"]+)"/) || [])[1];
+    const start = (cmd.match(/--start\s+"?([\dT:-]+)/) || [])[1];
+    if (/\bcreate\b/.test(cmd)) return { verb: "Agendó en el calendario", arg: [title, start && start.replace("T", " a las ")].filter(Boolean).join(", ") };
+    if (/\bdelete\b/.test(cmd)) return { verb: "Borró un evento", arg: "" };
+    if (/\bupdate\b/.test(cmd)) return { verb: "Movió un evento", arg: "" };
+    return { verb: "Miró tu agenda", arg: "" };
+  }
+  if (n === "Bash" && /google_tasks\.py/.test(cmd)) {
+    const title = (cmd.match(/--create\s+"([^"]+)"/) || [])[1];
+    return title ? { verb: "Anotó una tarea", arg: title } : { verb: "Miró tus tareas", arg: "" };
+  }
+  if (n === "Grep") return { verb: "Buscó en tus notas", arg: input.pattern ? `"${input.pattern}"` : "" };
+  if (n === "Glob") return { verb: "Buscó notas", arg: "" };
+  if (n === "Read") { const f = (input.file_path || "").split(/[\\/]/).pop(); return { verb: "Leyó una nota", arg: f.replace(/\.md$/, "") }; }
+  if (n === "Task" || n === "Agent") return { verb: "Le pidió ayuda a otro agente", arg: input.description || "" };
+  if (n === "WebSearch" || n === "WebFetch") return { verb: "Buscó en internet", arg: "" };
+  if (n === "Edit" || n === "Write") return { verb: "Escribió en tus notas", arg: "" };
+  if (n === "TodoWrite") return { verb: "Armó un plan", arg: "" };
+  if (n === "Skill") return { verb: "Usó una de sus habilidades", arg: input.skill || "" };
+  if (n === "ToolSearch") return null;
+  if (n.startsWith("mcp__")) {
+    const [, svc, act] = n.split("__");
+    const send = /send|create|reply|post|forward|write|update|delete/.test(act || "");
+    if (/whatsapp/.test(svc)) return { verb: send ? "Mandó un WhatsApp" : "Miró WhatsApp", arg: "" };
+    if (/gtasks/.test(svc)) return { verb: send ? "Anotó una tarea" : "Miró tus tareas", arg: input.title || "" };
+    if (/calendar|82ed1b4b/.test(svc + act)) return { verb: send ? "Agendó en el calendario" : "Miró tu agenda", arg: input.summary || "" };
+    if (/gmail|58e27f25/.test(svc + act)) return { verb: send ? "Mandó un mail" : "Miró tu mail", arg: "" };
+    return { verb: send ? "Hizo algo en una de tus apps" : "Consultó una de tus apps", arg: "" };
+  }
+  if (n === "Bash") return { verb: "Hizo una consulta", arg: "" };
+  return { verb: "Usó una herramienta", arg: "" };
+}
+function toolStart(ev) {
+  const s = sessions[ev.session] || Object.values(sessions).pop(); if (!s) return;
+  const d = describeTool(ev.name, ev.input);
+  if (!d) return;
+  const c = document.createElement("div");
+  c.className = "act run";
+  c.innerHTML = `<span class="dot">●</span><span><span class="verb"></span><span class="arg"></span></span>`;
+  c.querySelector(".verb").textContent = d.verb;
+  c.querySelector(".arg").textContent = d.arg ? noDot(d.arg).slice(0, 80) : "";
+  (s.querySelector(":scope > .acts") || s).appendChild(c);
+  cards[ev.tool_id] = c; stick($("ag"))();
+  const root = s.classList.contains("req") ? s : s.closest(".req");
+  if (root) addDetail(root, ev.name, JSON.stringify(ev.input || {}).slice(0, 600));
+  toolsRunning++; light(["tools"], 0);
+}
+function toolEnd(ev) {
+  const c = cards[ev.tool_id]; if (!c) return;
+  toolsRunning = Math.max(0, toolsRunning - 1);
+  if (!toolsRunning) light(["tools"], 900);
+  c.className = "act " + (ev.ok ? "ok" : "err");
+  if (!ev.ok) c.querySelector(".arg").textContent += (c.querySelector(".arg").textContent ? " · " : "") + "no pudo";
+}
+function thinking(ev) {
+  const s = sessions[ev.session]; if (!s) return;
+  const root = s.classList.contains("req") ? s : s.closest(".req");
+  if (root) addDetail(root, "Pensó", ev.text);
+}
+
+function handle(ev) {
+  switch (ev.type) {
+    case "transcript": addLine(ev); break;
+    case "session_start": startSession(ev); break;
+    case "session_end": endSession(ev); break;
+    case "tool_start": toolStart(ev); break;
+    case "tool_end": toolEnd(ev); break;
+    case "thinking": thinking(ev); break;
+    case "error": toast(ev.message); break;
+    case "session_prompt": sessionPrompt(ev); break;
+    case "syslog": syslog(ev); break;
+    case "observer": observerState(ev.status); break;
+    case "pipe": if (ev.stage === "ask") light(["pend", "hub", "tx"]); break;
+    case "reset": clearUI(); break;
+  }
+}
+function sessionPrompt(ev) {
+  const s = sessions[ev.session]; if (!s) return;
+  if (ev.question) s.querySelector(":scope > .req-q").textContent = noDot(ev.question);
+  addDetail(s, "Lo que recibió Orve" + (ev.header ? " (" + ev.header + ")" : ""), ev.prompt);
+}
+function syslog(ev) {
+  $("agEmpty")?.remove();
+  const ag = $("ag"), done = stick(ag);
+  const d = document.createElement("div"); d.className = "sys";
+  d.innerHTML = `<time>${esc((ev.hour || "").slice(0, 5))}</time>${esc(noDot(ev.text))}`;
+  ag.appendChild(d); done();
+}
+function observerState(st) {
+  const el = $("obsState"); if (!el) return;
+  el.textContent = st === "conectado" ? "Conectado a tu Orve" : st === "reconectando" ? "Volviendo a conectar con tu Orve" : "Buscando tu Orve";
+}
+function setMode(m) {
+  const obs = m !== "local";
+  document.body.classList.toggle("obs", obs);
+  $("modo").value = obs ? "obs" : "local";
+  $("hubNode").textContent = hubBase();
+  if (!obs) $("obsState").textContent = "Respaldo en esta compu";
+  if (obs) { if (demoMode) exitDemo(); if (stream) stopMic(); if (bleDevice) disconnectBle(); }
+  refreshState();
+}
+function clearUI() {
+  $("tx").innerHTML = '<div class="empty" id="txEmpty">Todavía no escuchó nada</div>';
+  $("ag").innerHTML = '<div class="empty" id="agEmpty">Cuando le pidas algo, acá vas a ver lo que hace</div>';
+  for (const k in sessions) delete sessions[k];
+  for (const k in cards) delete cards[k];
+  working = 0; toolsRunning = 0; refreshState();
+  unlight(["pend", "hub", "orve", "acc"]);
+}
+$("moreBtn").onclick = (e) => { e.stopPropagation(); const m = $("menu"); m.classList.toggle("open"); $("moreBtn").setAttribute("aria-expanded", m.classList.contains("open")); };
+$("menu").onclick = (e) => e.stopPropagation();
+document.addEventListener("click", () => { $("menu").classList.remove("open"); $("moreBtn").setAttribute("aria-expanded", "false"); });
+$("showAuto").onchange = (e) => document.body.classList.toggle("show-auto", e.target.checked);
+
+function connect() {
+  if (es) es.close();
+  es = new EventSource("/events");
+  es.onmessage = (m) => { if (!demoMode) handle(JSON.parse(m.data)); };
+}
+
+// ---------------------------------------------------------------- microfono
+let stream = null, recorder = null, analyser = null, peak = 0, loopTimer = null;
+async function startMic() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) { toast("No pude abrir el micrófono: " + e.message); return; }
+  const ctx = new AudioContext();
+  analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+  (function meter() {
+    if (!stream) { $("lvl").style.width = "0"; return; }
+    analyser.getFloatTimeDomainData(buf);
+    let rms = 0; for (const v of buf) rms += v * v; rms = Math.sqrt(rms / buf.length);
+    peak = Math.max(peak, rms);
+    $("lvl").style.width = Math.min(100, rms * 600) + "%";
+    document.querySelector(".orb").style.transform = working ? "" : `scale(${1 + Math.min(0.12, rms * 1.2)})`;
+    requestAnimationFrame(meter);
+  })();
+  listening = true; refreshState();
+  $("mic").textContent = "Pausar el micrófono"; $("mic").classList.add("on");
+  recordSegment();
+}
+function recordSegment() {
+  if (!stream) return;
+  const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
+  const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  const parts = [];
+  peak = 0;
+  rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+  rec.onstop = () => {
+    const blob = new Blob(parts, { type: rec.mimeType || "audio/webm" });
+    const loud = peak > 0.012;  // si fue silencio no gastamos llamada (y evitamos alucinaciones)
+    if (loud && blob.size > 2000) send(blob);
+    if (stream) recordSegment();
+  };
+  rec.start();
+  recorder = rec;
+  loopTimer = setTimeout(() => rec.state !== "inactive" && rec.stop(), CHUNK_MS);
+}
+async function send(blob, source) {
+  try {
+    const r = await fetch("/chunk", { method: "POST", headers: { "Content-Type": blob.type.split(";")[0], "X-Source": source || "laptop" }, body: blob });
+    const j = await r.json();
+    if (!j.ok) toast(j.error || "Error transcribiendo");
+  } catch (e) { toast("Sin conexión con el server: " + e.message); }
+}
+function stopMic() {
+  const s = stream; stream = null;
+  clearTimeout(loopTimer);
+  if (recorder && recorder.state !== "inactive") recorder.stop();
+  s && s.getTracks().forEach(t => t.stop());
+  listening = false; refreshState();
+  $("mic").textContent = "Micrófono de la compu"; $("mic").classList.remove("on");
+  document.querySelector(".orb").style.transform = "";
+}
+
+
+// ---------------------------------------------------------------- pendiente por BLE (contrato en el README)
+const BLE_NAME = "Orve";
+const BLE_SERVICE = "df1acf6a-3c40-4bfb-9198-236341cd6998";
+const BLE_AUDIO = "5f4ecf29-c4dc-4f64-a1d5-00df0a9bdc06";   // NOTIFY, PCM 16 bit LE mono sin encabezado
+let bleDevice = null, bleChar = null, simTimer = null;
+const pcm = { parts: [], samples: 0, peak: 0, started: 0 };
+function bleRate() { return parseInt($("rate").value, 10) || 8000; }
+
+function onPcm(dataView) {
+  // cada notificacion: muestras int16 little endian crudas
+  const n = Math.floor(dataView.byteLength / 2);
+  const chunk = new Int16Array(n);
+  let sq = 0;
+  for (let i = 0; i < n; i++) { const v = dataView.getInt16(i * 2, true); chunk[i] = v; sq += v * v; }
+  pcm.parts.push(chunk); pcm.samples += n;
+  const rms = n ? Math.sqrt(sq / n) / 32768 : 0;
+  pcm.peak = Math.max(pcm.peak, rms);
+  $("lvl").style.width = Math.min(100, rms * 600) + "%";
+  document.querySelector(".orb").style.transform = working ? "" : `scale(${1 + Math.min(0.12, rms * 1.2)})`;
+  light(["pend", "ble"], 600);
+  const rate = bleRate(), secs = pcm.samples / rate;
+  // corta en una pausa despues de 3 s, o a los 6 s como maximo, para no partir frases
+  pcm.quiet = rms < 0.01 ? (pcm.quiet || 0) + n : 0;
+  const tailQuiet = secs >= 3 && pcm.quiet >= rate * 0.35;
+  if (tailQuiet || secs >= 6) flushPcm();
+}
+function flushPcm() {
+  if (!pcm.samples) return;
+  const rate = bleRate(), all = new Int16Array(pcm.samples);
+  let o = 0; for (const p of pcm.parts) { all.set(p, o); o += p.length; }
+  const loud = pcm.peak > 0.012;
+  pcm.parts = []; pcm.samples = 0; pcm.peak = 0; pcm.quiet = 0;
+  if (loud && all.length > rate * 0.5) send(pcmToWav(all, rate), "esp32");
+}
+function pcmToWav(samples, rate) {
+  const buf = new ArrayBuffer(44 + samples.length * 2), v = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + samples.length * 2, true); w(8, "WAVE"); w(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data");
+  v.setUint32(40, samples.length * 2, true);
+  new Int16Array(buf, 44).set(samples);
+  return new Blob([buf], { type: "audio/wav" });
+}
+function setBleUi(on, label) {
+  listening = on || !!stream; refreshState();
+  $("ble").textContent = label || (on ? "Desconectar pendiente" : "Conectar pendiente");
+  $("ble").classList.toggle("on", on);
+}
+async function connectBle() {
+  if (!navigator.bluetooth) { toast("Este navegador no tiene Web Bluetooth. Usá Chrome o Edge en http://127.0.0.1."); return; }
+  try {
+    setBleUi(false, "Buscando...");
+    bleDevice = await navigator.bluetooth.requestDevice({ filters: [{ name: BLE_NAME }, { services: [BLE_SERVICE] }], optionalServices: [BLE_SERVICE] });
+    bleDevice.addEventListener("gattserverdisconnected", () => { flushPcm(); setBleUi(false); toast("Se desconectó el pendiente"); });
+    const server = await bleDevice.gatt.connect();
+    const service = await server.getPrimaryService(BLE_SERVICE);
+    bleChar = await service.getCharacteristic(BLE_AUDIO);
+    bleChar.addEventListener("characteristicvaluechanged", (e) => onPcm(e.target.value));
+    await bleChar.startNotifications();
+    setBleUi(true);
+  } catch (e) {
+    setBleUi(false);
+    if (e.name !== "NotFoundError") toast("No pude conectar el pendiente: " + e.message);
+  }
+}
+function disconnectBle() {
+  try { bleDevice && bleDevice.gatt.connected && bleDevice.gatt.disconnect(); } catch (e) {}
+  flushPcm(); bleDevice = null; bleChar = null; setBleUi(false);
+}
+// Simulador: manda test.wav por el mismo camino que las notificaciones BLE (paquetes de 244 bytes, a tiempo real)
+async function simulateBle() {
+  if (simTimer) { clearInterval(simTimer); simTimer = null; flushPcm(); setBleUi(false); $("sim").textContent = "Simular pendiente"; return; }
+  if (demoMode) exitDemo();
+  const rate = bleRate();
+  const raw = await (await fetch("/test.wav")).arrayBuffer();
+  const ctx = new OfflineAudioContext(1, 1, rate);
+  const decoded = await ctx.decodeAudioData(raw);
+  const off = new OfflineAudioContext(1, Math.ceil(decoded.duration * rate), rate);
+  const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
+  const f = (await off.startRendering()).getChannelData(0);
+  const total = f.length + rate;  // un segundo de silencio al final para que corte la frase
+  const pkt = 122;  // 244 bytes = MTU 247 menos 3 de encabezado ATT
+  let i = 0;
+  setBleUi(true, "Simulando..."); $("sim").textContent = "Parar simulación";
+  const perTick = Math.round(rate * 0.05);  // 50 ms de audio por tick
+  simTimer = setInterval(() => {
+    for (let sent = 0; sent < perTick && i < total; sent += pkt) {
+      const dv = new DataView(new ArrayBuffer(pkt * 2));
+      for (let k = 0; k < pkt; k++, i++) dv.setInt16(k * 2, i < f.length ? Math.max(-1, Math.min(1, f[i])) * 32767 : 0, true);
+      onPcm(dv);
+    }
+    if (i >= total) simulateBle();
+  }, 50);
+}
+
+// ---------------------------------------------------------------- modo demo
+const DEMO = [
+  [600, { type: "transcript", hour: "", source: "esp32", text: "Bueno, arrancamos con la demo de Orve." }],
+  [2600, { type: "transcript", hour: "", source: "esp32", text: "La idea es que lo tengas colgado todo el día y no se te escape nada." }],
+  [2800, { type: "transcript", hour: "", source: "esp32", text: "Ayer Tomy me dijo que quería ver el prototipo del colgante." }],
+  [2800, { type: "transcript", hour: "", source: "esp32", wake: true, text: "Orve, agendame mañana a las 10 una reunión con Tomy." }],
+  [700, { type: "session_start", session: "d1", parent: null, origin: "voz", title: "agendame mañana a las 10 una reunión con Tomy", prompt: "agendame mañana a las 10 una reunión con Tomy.", context: "Sos Orve, un segundo cerebro que escucha el día de Jero y actúa por él. Respondé en español en 1 o 2 frases. Para agendar usá google_calendar.py; para tareas, google_tasks.py; para preguntas, buscá en el vault." }],
+  [1100, { type: "tool_start", session: "d1", tool_id: "t1", name: "Grep", input: { pattern: "Tomy", path: "People" } }],
+  [1300, { type: "tool_end", tool_id: "t1", ok: true, summary: "People/Tomás.md: compañero de AI Founders Lab, arma el hardware de Orve" }],
+  [700, { type: "tool_start", session: "d1", tool_id: "t2", name: "Bash", input: { command: "python Sync/google_calendar.py list --from TOMORROW --json" } }],
+  [1200, { type: "tool_end", tool_id: "t2", ok: true, summary: "Libre de 9 a 12" }],
+  [600, { type: "tool_start", session: "d1", tool_id: "t3", name: "Bash", input: { command: 'python Sync/google_calendar.py create "Reunión con Tomy" --start TOMORROWT10:00 --end TOMORROWT11:00' } }],
+  [1500, { type: "tool_end", tool_id: "t3", ok: true, summary: "Evento creado: Reunión con Tomy, mañana de 10:00 a 11:00" }],
+  [600, { type: "session_end", session: "d1", ok: true, secs: 7.9, text: "Listo, te agendé la reunión con Tomy mañana a las 10. Estabas libre." }],
+  [2400, { type: "transcript", hour: "", source: "esp32", text: "Y después tengo que mandarle el presupuesto de las baterías a Fede." }],
+  [2600, { type: "transcript", hour: "", source: "esp32", wake: true, text: "Orve, ¿qué hablamos con Fede sobre las baterías y anotame la tarea?" }],
+  [700, { type: "session_start", session: "d2", parent: null, origin: "voz", title: "qué hablamos con Fede sobre las baterías y anotame la tarea", prompt: "¿qué hablamos con Fede sobre las baterías y anotame la tarea?", context: "Sos Orve, un segundo cerebro que escucha el día de Jero y actúa por él. Respondé en español en 1 o 2 frases. Para agendar usá google_calendar.py; para tareas, google_tasks.py; para preguntas, buscá en el vault." }],
+  [900, { type: "tool_start", session: "d2", tool_id: "t4", name: "Task", input: { description: "Buscar charlas con Fede sobre baterías" } }],
+  [300, { type: "session_start", session: "d2a", parent: "d2", origin: "subagente", title: "Buscar charlas con Fede sobre baterías" }],
+  [900, { type: "tool_start", session: "d2a", tool_id: "t5", name: "Grep", input: { pattern: "batería|3,7 V", path: "Journal" } }],
+  [1200, { type: "tool_end", tool_id: "t5", ok: true, summary: "3 notas encontradas" }],
+  [600, { type: "tool_start", session: "d2a", tool_id: "t6", name: "Read", input: { file_path: "Journal/2026-12-12.md" } }],
+  [1100, { type: "tool_end", tool_id: "t6", ok: true, summary: "Fede propuso una LiPo de 3,7 V y 1000 mAh con carga por USB C" }],
+  [500, { type: "session_end", session: "d2a", ok: true, text: "Fede propuso LiPo 3,7 V 1000 mAh con carga USB C." }],
+  [300, { type: "tool_end", tool_id: "t4", ok: true, summary: "Subagente terminó" }],
+  [600, { type: "tool_start", session: "d2", tool_id: "t7", name: "Bash", input: { command: 'python Sync/google_tasks.py --create "Mandarle a Fede el presupuesto de baterías"' } }],
+  [1300, { type: "tool_end", tool_id: "t7", ok: true, summary: "Tarea creada" }],
+  [600, { type: "session_end", session: "d2", ok: true, secs: 9.4, text: "Fede propuso una LiPo de 3,7 V y 1000 mAh con carga USB C. Te anoté mandarle el presupuesto." }],
+  [2200, { type: "transcript", hour: "", source: "esp32", text: "Y así Orve escucha, entiende y actúa sin que saques el celular." }],
+];
+let demoTimers = [];
+function runDemo() {
+  demoMode = true; document.body.classList.add("demo");
+  stopMic(); demoTimers.forEach(clearTimeout); demoTimers = []; clearUI();
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  let t = 0;
+  for (const [delay, ev] of DEMO) {
+    t += delay;
+    demoTimers.push(setTimeout(() => {
+      const e = JSON.parse(JSON.stringify(ev).replaceAll("TOMORROW", tomorrow));
+      if (e.type === "transcript") e.hour = new Date().toLocaleTimeString("es-AR", { hour12: false });
+      handle(e);
+    }, t));
+  }
+  if (!listening) { listening = true; refreshState(); demoTimers.push(setTimeout(() => { listening = false; refreshState(); }, t + 500)); }
+}
+function exitDemo() {
+  demoTimers.forEach(clearTimeout); demoTimers = [];
+  demoMode = false; document.body.classList.remove("demo"); clearUI(); listening = false; refreshState(); connect();
+}
+
+// ---------------------------------------------------------------- botones
+$("mic").onclick = () => { if (demoMode) exitDemo(); stream ? stopMic() : startMic(); };
+$("ble").onclick = () => { if (demoMode) exitDemo(); bleDevice ? disconnectBle() : connectBle(); };
+$("sim").onclick = simulateBle;
+$("demo").onclick = () => demoMode ? exitDemo() : runDemo();
+$("clear").onclick = async () => { if (demoMode) return exitDemo(); clearUI(); try { await fetch("/reset", { method: "POST" }); } catch (e) {} };
+async function ask() {
+  const text = $("q").value.trim(); if (!text) return;
+  if (demoMode) exitDemo();
+  $("q").value = "";
+  try { await fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) }); }
+  catch (e) { toast("Sin conexión con el server: " + e.message); }
+}
+$("askBtn").onclick = ask;
+$("q").addEventListener("keydown", (e) => { if (e.key === "Enter") ask(); });
+
+$("modo").onchange = (e) => setMode(e.target.value);
+setMode(params.get("modo") === "local" || demoMode ? "local" : "obs");
+refreshState();
+if (demoMode) { document.body.classList.add("demo"); setTimeout(runDemo, 500); } else connect();
+</script>
+</body>
+</html>

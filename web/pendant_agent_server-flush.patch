@@ -1,0 +1,18 @@
+--- a/Sync/pendant_agent_server.py
++++ b/Sync/pendant_agent_server.py
+@@ -160,6 +160,7 @@
+         msg = {"type": "user", "message": {"role": "user", "content": payload}}
+         with out.open("w", encoding="utf-8") as f:
+             f.write(f"$ sesión {self.name} (pedido {self.asked}, contexto {self.ctx})\n\n{payload}\n\n")
++            f.flush()  # el log se puede seguir en vivo (orve-live, modo observador)
+             try:
+                 self.proc.stdin.write(json.dumps(msg, ensure_ascii=False) + "\n")
+                 self.proc.stdin.flush()
+@@ -175,6 +176,7 @@
+                 if line is None:
+                     return None, "la sesión se cerró"
+                 f.write(line)
++                f.flush()
+                 try:
+                     d = json.loads(line)
+                 except json.JSONDecodeError:
